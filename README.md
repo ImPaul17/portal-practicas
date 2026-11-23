@@ -9,7 +9,8 @@ Portal local para registrar las prácticas de empresa entre el **5 de octubre y 
 - Al añadir contenido, la jornada se guarda automáticamente y aparece en **Días abiertos**. Los días cerrados se agrupan en un desplegable lateral.
 - Desde la página de una jornada puedes editar el registro universal, el horario y las actividades formativas, y copiar el texto para iPasen o Git.
 - **Cerrar día** bloquea el registro y actualiza el progreso. Puedes **Reabrir día** para corregirlo.
-- **Calendario** es interactivo: haz clic en cualquier día laborable para abrir su página o haz clic derecho para ver sus acciones.
+- **Calendario** abre el mes actual dentro del periodo de prácticas: haz clic en un día laborable para abrir su página o haz clic derecho para ver sus acciones.
+- En **Ajustes** puedes elegir entre siete colores de acento para la interfaz oscura.
 - **Resumen** muestra días restantes, jornadas cerradas y cobertura AF8–AF13.
 
 ## Datos
@@ -20,4 +21,4 @@ El botón **Enviar a Séneca** utiliza la extensión de la carpeta `extension` y
 
 ## Desarrollo
 
-La interfaz usa React 18 cargado desde CDN, un bundle React compilado y una hoja de estilos responsive. El efecto [Liquid Glass](https://liquid-glass.ybouane.com/) usa WebGL en el fondo, con superficies translúcidas en toda la interfaz y una alternativa CSS si la biblioteca no está disponible. No necesita servidor ni base de datos; los recursos CDN requieren conexión.
+La interfaz usa React 18 cargado desde CDN, un bundle React compilado y una hoja de estilos responsive. No necesita servidor ni base de datos; los recursos CDN requieren conexión.
