@@ -266,10 +266,82 @@ function OpenDayPage({ records, onOpenDay }) {
   return <div className="page open-page"><div className="open-intro"><div><span className="section-label">NUEVA JORNADA</span><h2>¿Qué día quieres abrir?</h2><p>Selecciona una fecha para entrar en su página de registro. Solo los días que guardes aparecerán en el menú lateral.</p></div><div className="open-search"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar fecha…" /></div></div><div className="open-list">{[9, 10, 11].map((month) => { const monthDays = filtered.filter((date) => date.getMonth() === month); if (!monthDays.length) return null; return <section className="open-month" key={month}><div className="open-month-title"><h3>{MONTHS[month][0].toUpperCase() + MONTHS[month].slice(1)}</h3><span>{monthDays.length} jornadas</span></div><div className="open-day-grid">{monthDays.map((date) => { const key = dateKey(date); const record = records[key]; return <button className={`open-day-card ${record ? 'already' : ''}`} key={key} onClick={() => onOpenDay(key)}><span className="open-card-date"><strong>{String(date.getDate()).padStart(2, '0')}</strong><small>{WEEKDAYS[date.getDay()].slice(0, 3).toUpperCase()}</small></span><span className="open-card-copy"><b>{record ? 'Continuar jornada' : 'Abrir jornada'}</b><small>{record ? `${record.closed ? 'Día cerrado - puedes reabrirlo' : 'Registro en curso'}` : 'Página vacía - 7 h previstas'}</small></span><span className="open-card-action"><Icon name={record ? 'arrow' : 'plus'} size={16} /></span></button>; })}</div></section>; })}</div></div>;
 }
 
-function RecordsPage({ records, onOpenDay }) {
+function WeeklyReport({ records, studentName }) {
+  const [weekNumber, setWeekNumber] = useState(11);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [modalities, setModalities] = useState({});
+  const [details, setDetails] = useState({ studentName: studentName || '', cycle: '', company: '', schoolTutor: '', companyTutor: '' });
+  const days = Array.from({ length: 5 }, (_, index) => {
+    const date = new Date(PERIOD_START);
+    date.setDate(date.getDate() + (weekNumber - 1) * 7 + index);
+    const key = dateKey(date);
+    const record = records[key];
+    return {
+      date: key,
+      text: record ? universalText(record) : '',
+      af: record?.af || [],
+      start: record?.start || '',
+      end: record?.end || '',
+      modality: record ? modalities[key] || '' : '',
+    };
+  });
+  const missing = days.filter((day) => !day.text.trim() && !HOLIDAYS[day.date]);
+  const generate = async () => {
+    setError(''); setBusy(true);
+    try {
+      if (typeof window.generateWeeklyPdf !== 'function') throw new Error('El generador no está disponible. Recarga el portal e inténtalo de nuevo.');
+      await window.generateWeeklyPdf({ weekNumber, days, studentName: details.studentName, details });
+    } catch (reason) { setError(reason?.message || 'No se ha podido generar el PDF.'); }
+    finally { setBusy(false); }
+  };
+  return <section className="weekly-report" aria-labelledby="weekly-title">
+    <div className="weekly-heading">
+      <div>
+        <h2 id="weekly-title">Ficha semanal</h2>
+        <p>Descarga las anotaciones, el horario y los AF de cada jornada.</p>
+      </div>
+      <div className="weekly-select-label">
+        <label htmlFor="weekly-select">Semana</label>
+        <select id="weekly-select" value={weekNumber} disabled={busy} onChange={(event) => { setWeekNumber(Number(event.target.value)); setError(''); }}>
+          {Array.from({ length: 11 }, (_, i) => <option key={i + 1} value={i + 1}>Semana {i + 1}</option>)}
+        </select>
+      </div>
+    </div>
+    <div className="weekly-details"><h3>Datos de la ficha <span>Opcionales</span></h3><div className="weekly-details-grid">{[['studentName', 'Nombre completo del alumno'], ['cycle', 'Ciclo formativo'], ['company', 'Centro de trabajo'], ['schoolTutor', 'Tutor docente'], ['companyTutor', 'Tutor laboral']].map(([key, label]) => <label key={key}>{label}<input type="text" value={details[key]} onChange={(event) => {
+      const value = event.target.value;
+      setDetails((current) => ({ ...current, [key]: value }));
+    }} /></label>)}</div></div>
+    <div className="weekly-days">
+      {days.map((day) => <div className="weekly-day" key={day.date}>
+        <span>{formatDate(day.date, { weekday: 'long' })}</span>
+        <strong>{HOLIDAYS[day.date] ? 'Festivo' : day.text.trim() ? 'Con anotaciones' : 'Sin anotaciones'}</strong>
+        <small>{day.af.length ? day.af.join(', ') : 'Sin AF'}</small>
+        {records[day.date] && <select
+          aria-label={`Modalidad del ${formatDate(day.date)}`}
+          value={day.modality}
+          disabled={busy}
+          onChange={(event) => {
+            const value = event.target.value;
+            setModalities((current) => ({ ...current, [day.date]: value }));
+          }}
+        >
+          <option value="">Sin modalidad</option>
+          <option value="P">Presencial</option>
+          <option value="T">Teletrabajo</option>
+        </select>}
+      </div>)}
+    </div>
+    {missing.length > 0 && <p className="weekly-warning" role="status">{missing.length === 1 ? 'Hay 1 día laborable sin anotaciones.' : `Hay ${missing.length} días laborables sin anotaciones.`}</p>}
+    {error && <p className="weekly-error" role="alert">{error}</p>}
+    <div className="weekly-actions"><button className="button primary" type="button" onClick={generate} disabled={busy}><Icon name="download" size={16} /> {busy ? 'Generando PDF…' : 'Generar PDF'}</button></div>
+  </section>;
+}
+
+function RecordsPage({ records, onOpenDay, settings }) {
   const [filter, setFilter] = useState('all'); const [query, setQuery] = useState('');
   const entries = Object.keys(records).filter((key) => isWorkingDay(parseDate(key))).sort().reverse().filter((key) => filter === 'all' || statusOf(records[key]) === filter).filter((key) => `${key} ${records[key].notes} ${records[key].gitlab}`.toLowerCase().includes(query.toLowerCase()));
-  return <div className="page records-page"><div className="list-toolbar"><div className="search-field"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar en tus registros-" /></div><div className="filter-pills">{[['all', 'Todos'], ['closed', 'Cerrados'], ['progress', 'En curso'], ['draft', 'Borradores']].map(([value, label]) => <button className={filter === value ? 'active' : ''} key={value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>{entries.length === 0 ? <div className="empty-panel"><span className="blank-icon"><Icon name="book" size={20} /></span><h3>{Object.keys(records).length ? 'No hay coincidencias' : 'Todavía no hay registros'}</h3><p>Abre un día para empezar a construir tu historial.</p></div> : <section className="records-table"><div className="records-head"><span>JORNADA</span><span>RESUMEN</span><span>AF</span><span>ESTADO</span><span /></div>{entries.map((key) => { const record = records[key]; return <button className="record-item" key={key} onClick={() => onOpenDay(key)}><span className="record-date"><strong>{formatShortDate(key)}</strong><small>{formatDate(key, { weekday: 'long' })}</small></span><span className="record-summary"><strong>{lines(universalText(record)).slice(0, 1)[0] || 'Sin descripción'}</strong><small>{duration(record.start, record.end)} - actualizado recientemente</small></span><span className="record-af">{record.af?.length ? record.af.slice(0, 3).map((af) => <b key={af}>{af}</b>) : <small>-</small>}</span><Badge status={statusOf(record)} /><Icon name="chevronRight" size={16} /></button>; })}</section>}</div>;
+  return <div className="page records-page"><WeeklyReport records={records} studentName={settings.studentName} /><div className="list-toolbar"><div className="search-field"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar en tus registros-" /></div><div className="filter-pills">{[['all', 'Todos'], ['closed', 'Cerrados'], ['progress', 'En curso'], ['draft', 'Borradores']].map(([value, label]) => <button className={filter === value ? 'active' : ''} key={value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>{entries.length === 0 ? <div className="empty-panel"><span className="blank-icon"><Icon name="book" size={20} /></span><h3>{Object.keys(records).length ? 'No hay coincidencias' : 'Todavía no hay registros'}</h3><p>Abre un día para empezar a construir tu historial.</p></div> : <section className="records-table"><div className="records-head"><span>JORNADA</span><span>RESUMEN</span><span>AF</span><span>ESTADO</span><span /></div>{entries.map((key) => { const record = records[key]; return <button className="record-item" key={key} onClick={() => onOpenDay(key)}><span className="record-date"><strong>{formatShortDate(key)}</strong><small>{formatDate(key, { weekday: 'long' })}</small></span><span className="record-summary"><strong>{lines(universalText(record)).slice(0, 1)[0] || 'Sin descripción'}</strong><small>{duration(record.start, record.end)} - actualizado recientemente</small></span><span className="record-af">{record.af?.length ? record.af.slice(0, 3).map((af) => <b key={af}>{af}</b>) : <small>-</small>}</span><Badge status={statusOf(record)} /><Icon name="chevronRight" size={16} /></button>; })}</section>}</div>;
 }
 
 function SummaryPage({ records }) {
@@ -435,7 +507,7 @@ function App() {
   };
   const exportData = () => { const blob = new Blob([JSON.stringify({ app: 'PhoneGest', version: 4, exportedAt: new Date().toISOString(), settings, records }, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'phonegest-practicas.json'; anchor.click(); URL.revokeObjectURL(url); setNotice('Copia exportada'); }; const importData = (file) => { const reader = new FileReader(); reader.onload = () => { try { const data = JSON.parse(reader.result); if (!data || typeof data !== 'object' || !data.records || typeof data.records !== 'object' || Array.isArray(data.records) || (data.settings != null && (typeof data.settings !== 'object' || Array.isArray(data.settings)))) throw new Error('Datos inválidos'); if (Object.keys(records).length && !window.confirm('Importar sustituirá los registros actuales. ¿Quieres continuar?')) return; setRecords(normalizeRecords(data.records)); setSettings((current) => ({ ...current, ...(data.settings || {}) })); setNotice('Datos importados'); } catch { setNotice('El archivo no es válido'); } }; reader.readAsText(file); };
   const activeRoute = route === 'day' ? 'day' : route;
-  return <div className={`app-shell ${mobileOpen ? 'mobile-open' : ''}`}><Sidebar route={activeRoute} go={go} records={records} onOpenDay={openDay} onOpenToday={openToday} selectedDay={selectedDay} settings={settings} /><div className="main-shell glass"><Topbar route={activeRoute} selectedDay={selectedDay} onOpenToday={openToday} onBack={() => { if (selectedDay) setMonth(parseDate(selectedDay).getMonth()); go('calendar'); }} onMenu={() => setMobileOpen((value) => !value)} /><main className="content">{route === 'home' && <HomePage records={records} settings={settings} go={go} onOpenDay={openDay} onOpenToday={openToday} />}{route === 'calendar' && <CalendarPage records={records} month={month} setMonth={setMonth} onOpenDay={openDay} onContextDay={showContextMenu} />}{route === 'open' && <OpenDayPage records={records} onOpenDay={openDay} />}{route === 'records' && <RecordsPage records={records} onOpenDay={openDay} />}{route === 'summary' && <SummaryPage records={records} />}{route === 'settings' && <SettingsPage settings={settings} accent={accent} onAccent={setAccent} onSaveSettings={(next) => { setSettings(next); setNotice('Ajustes guardados'); }} onExport={exportData} onImport={importData} />}{route === 'day' && selectedDay && <DayPage dayKey={selectedDay} records={records} settings={settings} onSave={saveDay} onCloseDay={closeDay} onDelete={deleteDay} onReopen={reopenDay} onSendSeneca={sendSeneca} onCopy={async (text, message) => { const result = await copyText(text, message); if (result) setNotice(result); }} />}</main></div><ContextMenu menu={contextMenu} records={records} onAction={handleContextAction} />{notice && <div className="toast"><span><Icon name="check" size={14} /></span>{notice}</div>}</div>;
+  return <div className={`app-shell ${mobileOpen ? 'mobile-open' : ''}`}><Sidebar route={activeRoute} go={go} records={records} onOpenDay={openDay} onOpenToday={openToday} selectedDay={selectedDay} settings={settings} /><div className="main-shell glass"><Topbar route={activeRoute} selectedDay={selectedDay} onOpenToday={openToday} onBack={() => { if (selectedDay) setMonth(parseDate(selectedDay).getMonth()); go('calendar'); }} onMenu={() => setMobileOpen((value) => !value)} /><main className="content">{route === 'home' && <HomePage records={records} settings={settings} go={go} onOpenDay={openDay} onOpenToday={openToday} />}{route === 'calendar' && <CalendarPage records={records} month={month} setMonth={setMonth} onOpenDay={openDay} onContextDay={showContextMenu} />}{route === 'open' && <OpenDayPage records={records} onOpenDay={openDay} />}{route === 'records' && <RecordsPage records={records} onOpenDay={openDay} settings={settings} />}{route === 'summary' && <SummaryPage records={records} />}{route === 'settings' && <SettingsPage settings={settings} accent={accent} onAccent={setAccent} onSaveSettings={(next) => { setSettings(next); setNotice('Ajustes guardados'); }} onExport={exportData} onImport={importData} />}{route === 'day' && selectedDay && <DayPage dayKey={selectedDay} records={records} settings={settings} onSave={saveDay} onCloseDay={closeDay} onDelete={deleteDay} onReopen={reopenDay} onSendSeneca={sendSeneca} onCopy={async (text, message) => { const result = await copyText(text, message); if (result) setNotice(result); }} />}</main></div><ContextMenu menu={contextMenu} records={records} onAction={handleContextAction} />{notice && <div className="toast"><span><Icon name="check" size={14} /></span>{notice}</div>}</div>;
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);

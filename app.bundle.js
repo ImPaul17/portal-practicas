@@ -306,11 +306,66 @@ ${gitlab}`;
       })));
     })));
   }
-  function RecordsPage({ records, onOpenDay }) {
+  function WeeklyReport({ records, studentName }) {
+    const [weekNumber, setWeekNumber] = useState(11);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [modalities, setModalities] = useState({});
+    const [details, setDetails] = useState({ studentName: studentName || "", cycle: "", company: "", schoolTutor: "", companyTutor: "" });
+    const days = Array.from({ length: 5 }, (_, index) => {
+      const date = new Date(PERIOD_START);
+      date.setDate(date.getDate() + (weekNumber - 1) * 7 + index);
+      const key = dateKey(date);
+      const record = records[key];
+      return {
+        date: key,
+        text: record ? universalText(record) : "",
+        af: record?.af || [],
+        start: record?.start || "",
+        end: record?.end || "",
+        modality: record ? modalities[key] || "" : ""
+      };
+    });
+    const missing = days.filter((day) => !day.text.trim() && !HOLIDAYS[day.date]);
+    const generate = async () => {
+      setError("");
+      setBusy(true);
+      try {
+        if (typeof window.generateWeeklyPdf !== "function") throw new Error("El generador no est\xE1 disponible. Recarga el portal e int\xE9ntalo de nuevo.");
+        await window.generateWeeklyPdf({ weekNumber, days, studentName: details.studentName, details });
+      } catch (reason) {
+        setError(reason?.message || "No se ha podido generar el PDF.");
+      } finally {
+        setBusy(false);
+      }
+    };
+    return /* @__PURE__ */ React.createElement("section", { className: "weekly-report", "aria-labelledby": "weekly-title" }, /* @__PURE__ */ React.createElement("div", { className: "weekly-heading" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { id: "weekly-title" }, "Ficha semanal"), /* @__PURE__ */ React.createElement("p", null, "Descarga las anotaciones, el horario y los AF de cada jornada.")), /* @__PURE__ */ React.createElement("div", { className: "weekly-select-label" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "weekly-select" }, "Semana"), /* @__PURE__ */ React.createElement("select", { id: "weekly-select", value: weekNumber, disabled: busy, onChange: (event) => {
+      setWeekNumber(Number(event.target.value));
+      setError("");
+    } }, Array.from({ length: 11 }, (_, i) => /* @__PURE__ */ React.createElement("option", { key: i + 1, value: i + 1 }, "Semana ", i + 1))))), /* @__PURE__ */ React.createElement("div", { className: "weekly-details" }, /* @__PURE__ */ React.createElement("h3", null, "Datos de la ficha ", /* @__PURE__ */ React.createElement("span", null, "Opcionales")), /* @__PURE__ */ React.createElement("div", { className: "weekly-details-grid" }, [["studentName", "Nombre completo del alumno"], ["cycle", "Ciclo formativo"], ["company", "Centro de trabajo"], ["schoolTutor", "Tutor docente"], ["companyTutor", "Tutor laboral"]].map(([key, label]) => /* @__PURE__ */ React.createElement("label", { key }, label, /* @__PURE__ */ React.createElement("input", { type: "text", value: details[key], onChange: (event) => {
+      const value = event.target.value;
+      setDetails((current) => ({ ...current, [key]: value }));
+    } }))))), /* @__PURE__ */ React.createElement("div", { className: "weekly-days" }, days.map((day) => /* @__PURE__ */ React.createElement("div", { className: "weekly-day", key: day.date }, /* @__PURE__ */ React.createElement("span", null, formatDate(day.date, { weekday: "long" })), /* @__PURE__ */ React.createElement("strong", null, HOLIDAYS[day.date] ? "Festivo" : day.text.trim() ? "Con anotaciones" : "Sin anotaciones"), /* @__PURE__ */ React.createElement("small", null, day.af.length ? day.af.join(", ") : "Sin AF"), records[day.date] && /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        "aria-label": `Modalidad del ${formatDate(day.date)}`,
+        value: day.modality,
+        disabled: busy,
+        onChange: (event) => {
+          const value = event.target.value;
+          setModalities((current) => ({ ...current, [day.date]: value }));
+        }
+      },
+      /* @__PURE__ */ React.createElement("option", { value: "" }, "Sin modalidad"),
+      /* @__PURE__ */ React.createElement("option", { value: "P" }, "Presencial"),
+      /* @__PURE__ */ React.createElement("option", { value: "T" }, "Teletrabajo")
+    )))), missing.length > 0 && /* @__PURE__ */ React.createElement("p", { className: "weekly-warning", role: "status" }, missing.length === 1 ? "Hay 1 d\xEDa laborable sin anotaciones." : `Hay ${missing.length} d\xEDas laborables sin anotaciones.`), error && /* @__PURE__ */ React.createElement("p", { className: "weekly-error", role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "weekly-actions" }, /* @__PURE__ */ React.createElement("button", { className: "button primary", type: "button", onClick: generate, disabled: busy }, /* @__PURE__ */ React.createElement(Icon, { name: "download", size: 16 }), " ", busy ? "Generando PDF\u2026" : "Generar PDF")));
+  }
+  function RecordsPage({ records, onOpenDay, settings }) {
     const [filter, setFilter] = useState("all");
     const [query, setQuery] = useState("");
     const entries = Object.keys(records).filter((key) => isWorkingDay(parseDate(key))).sort().reverse().filter((key) => filter === "all" || statusOf(records[key]) === filter).filter((key) => `${key} ${records[key].notes} ${records[key].gitlab}`.toLowerCase().includes(query.toLowerCase()));
-    return /* @__PURE__ */ React.createElement("div", { className: "page records-page" }, /* @__PURE__ */ React.createElement("div", { className: "list-toolbar" }, /* @__PURE__ */ React.createElement("div", { className: "search-field" }, /* @__PURE__ */ React.createElement(Icon, { name: "search", size: 16 }), /* @__PURE__ */ React.createElement("input", { value: query, onChange: (event) => setQuery(event.target.value), placeholder: "Buscar en tus registros-" })), /* @__PURE__ */ React.createElement("div", { className: "filter-pills" }, [["all", "Todos"], ["closed", "Cerrados"], ["progress", "En curso"], ["draft", "Borradores"]].map(([value, label]) => /* @__PURE__ */ React.createElement("button", { className: filter === value ? "active" : "", key: value, onClick: () => setFilter(value) }, label)))), entries.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "empty-panel" }, /* @__PURE__ */ React.createElement("span", { className: "blank-icon" }, /* @__PURE__ */ React.createElement(Icon, { name: "book", size: 20 })), /* @__PURE__ */ React.createElement("h3", null, Object.keys(records).length ? "No hay coincidencias" : "Todav\xEDa no hay registros"), /* @__PURE__ */ React.createElement("p", null, "Abre un d\xEDa para empezar a construir tu historial.")) : /* @__PURE__ */ React.createElement("section", { className: "records-table" }, /* @__PURE__ */ React.createElement("div", { className: "records-head" }, /* @__PURE__ */ React.createElement("span", null, "JORNADA"), /* @__PURE__ */ React.createElement("span", null, "RESUMEN"), /* @__PURE__ */ React.createElement("span", null, "AF"), /* @__PURE__ */ React.createElement("span", null, "ESTADO"), /* @__PURE__ */ React.createElement("span", null)), entries.map((key) => {
+    return /* @__PURE__ */ React.createElement("div", { className: "page records-page" }, /* @__PURE__ */ React.createElement(WeeklyReport, { records, studentName: settings.studentName }), /* @__PURE__ */ React.createElement("div", { className: "list-toolbar" }, /* @__PURE__ */ React.createElement("div", { className: "search-field" }, /* @__PURE__ */ React.createElement(Icon, { name: "search", size: 16 }), /* @__PURE__ */ React.createElement("input", { value: query, onChange: (event) => setQuery(event.target.value), placeholder: "Buscar en tus registros-" })), /* @__PURE__ */ React.createElement("div", { className: "filter-pills" }, [["all", "Todos"], ["closed", "Cerrados"], ["progress", "En curso"], ["draft", "Borradores"]].map(([value, label]) => /* @__PURE__ */ React.createElement("button", { className: filter === value ? "active" : "", key: value, onClick: () => setFilter(value) }, label)))), entries.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "empty-panel" }, /* @__PURE__ */ React.createElement("span", { className: "blank-icon" }, /* @__PURE__ */ React.createElement(Icon, { name: "book", size: 20 })), /* @__PURE__ */ React.createElement("h3", null, Object.keys(records).length ? "No hay coincidencias" : "Todav\xEDa no hay registros"), /* @__PURE__ */ React.createElement("p", null, "Abre un d\xEDa para empezar a construir tu historial.")) : /* @__PURE__ */ React.createElement("section", { className: "records-table" }, /* @__PURE__ */ React.createElement("div", { className: "records-head" }, /* @__PURE__ */ React.createElement("span", null, "JORNADA"), /* @__PURE__ */ React.createElement("span", null, "RESUMEN"), /* @__PURE__ */ React.createElement("span", null, "AF"), /* @__PURE__ */ React.createElement("span", null, "ESTADO"), /* @__PURE__ */ React.createElement("span", null)), entries.map((key) => {
       const record = records[key];
       return /* @__PURE__ */ React.createElement("button", { className: "record-item", key, onClick: () => onOpenDay(key) }, /* @__PURE__ */ React.createElement("span", { className: "record-date" }, /* @__PURE__ */ React.createElement("strong", null, formatShortDate(key)), /* @__PURE__ */ React.createElement("small", null, formatDate(key, { weekday: "long" }))), /* @__PURE__ */ React.createElement("span", { className: "record-summary" }, /* @__PURE__ */ React.createElement("strong", null, lines(universalText(record)).slice(0, 1)[0] || "Sin descripci\xF3n"), /* @__PURE__ */ React.createElement("small", null, duration(record.start, record.end), " - actualizado recientemente")), /* @__PURE__ */ React.createElement("span", { className: "record-af" }, record.af?.length ? record.af.slice(0, 3).map((af) => /* @__PURE__ */ React.createElement("b", { key: af }, af)) : /* @__PURE__ */ React.createElement("small", null, "-")), /* @__PURE__ */ React.createElement(Badge, { status: statusOf(record) }), /* @__PURE__ */ React.createElement(Icon, { name: "chevronRight", size: 16 }));
     })));
@@ -686,7 +741,7 @@ ${lines(universalText(form)).map((line) => `- ${line}`).join("\n")}`, "Git copia
     return /* @__PURE__ */ React.createElement("div", { className: `app-shell ${mobileOpen ? "mobile-open" : ""}` }, /* @__PURE__ */ React.createElement(Sidebar, { route: activeRoute, go, records, onOpenDay: openDay, onOpenToday: openToday, selectedDay, settings }), /* @__PURE__ */ React.createElement("div", { className: "main-shell glass" }, /* @__PURE__ */ React.createElement(Topbar, { route: activeRoute, selectedDay, onOpenToday: openToday, onBack: () => {
       if (selectedDay) setMonth(parseDate(selectedDay).getMonth());
       go("calendar");
-    }, onMenu: () => setMobileOpen((value) => !value) }), /* @__PURE__ */ React.createElement("main", { className: "content" }, route === "home" && /* @__PURE__ */ React.createElement(HomePage, { records, settings, go, onOpenDay: openDay, onOpenToday: openToday }), route === "calendar" && /* @__PURE__ */ React.createElement(CalendarPage, { records, month, setMonth, onOpenDay: openDay, onContextDay: showContextMenu }), route === "open" && /* @__PURE__ */ React.createElement(OpenDayPage, { records, onOpenDay: openDay }), route === "records" && /* @__PURE__ */ React.createElement(RecordsPage, { records, onOpenDay: openDay }), route === "summary" && /* @__PURE__ */ React.createElement(SummaryPage, { records }), route === "settings" && /* @__PURE__ */ React.createElement(SettingsPage, { settings, accent, onAccent: setAccent, onSaveSettings: (next) => {
+    }, onMenu: () => setMobileOpen((value) => !value) }), /* @__PURE__ */ React.createElement("main", { className: "content" }, route === "home" && /* @__PURE__ */ React.createElement(HomePage, { records, settings, go, onOpenDay: openDay, onOpenToday: openToday }), route === "calendar" && /* @__PURE__ */ React.createElement(CalendarPage, { records, month, setMonth, onOpenDay: openDay, onContextDay: showContextMenu }), route === "open" && /* @__PURE__ */ React.createElement(OpenDayPage, { records, onOpenDay: openDay }), route === "records" && /* @__PURE__ */ React.createElement(RecordsPage, { records, onOpenDay: openDay, settings }), route === "summary" && /* @__PURE__ */ React.createElement(SummaryPage, { records }), route === "settings" && /* @__PURE__ */ React.createElement(SettingsPage, { settings, accent, onAccent: setAccent, onSaveSettings: (next) => {
       setSettings(next);
       setNotice("Ajustes guardados");
     }, onExport: exportData, onImport: importData }), route === "day" && selectedDay && /* @__PURE__ */ React.createElement(DayPage, { dayKey: selectedDay, records, settings, onSave: saveDay, onCloseDay: closeDay, onDelete: deleteDay, onReopen: reopenDay, onSendSeneca: sendSeneca, onCopy: async (text, message) => {

@@ -290,3 +290,26 @@ body { background: var(--bg); }
   .editor-actions { width: 100%; justify-content: flex-start; }
   .editor-actions button { flex: 1 1 auto; }
 }
+.weekly-report { margin-bottom: 24px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.weekly-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.weekly-heading h2 { margin: 7px 0; font-size: 21px; letter-spacing: -.03em; }
+.weekly-heading p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.weekly-select-label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.weekly-report select, .weekly-details input { min-width: 0; width: 100%; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 9px; color: var(--text); background: var(--surface-2); font: inherit; }
+.weekly-select-label select { min-width: 135px; }
+.weekly-details { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.weekly-details h3 { margin: 0 0 11px; font-size: 13px; }
+.weekly-details h3 span { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.weekly-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 9px; }
+.weekly-details-grid label { display: grid; align-content: end; gap: 6px; color: var(--muted); font-size: 12px; }
+.weekly-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.weekly-day { display: grid; align-content: start; gap: 5px; padding: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
+.weekly-day select { margin-top: 4px; padding: 6px; font-size: 11px; }
+.weekly-day span { color: var(--text); font-size: 12px; text-transform: capitalize; }
+.weekly-day strong { color: var(--accent); font-size: 11px; }
+.weekly-day small { color: var(--muted); font-size: 11px; }
+.weekly-warning, .weekly-error { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.weekly-error { color: var(--danger); }
+.weekly-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+@media (max-width: 1040px) { .weekly-days { grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)); } }
+@media (max-width: 600px) { .weekly-report { padding: 16px; } .weekly-heading { flex-direction: column; } .weekly-select-label, .weekly-select-label select { width: 100%; } .weekly-actions .button { width: 100%; } }
