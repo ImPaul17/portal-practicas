@@ -23,6 +23,7 @@ const OLD_STORAGE_KEY = 'phonegest_practices_2026';
 const VAULT_KEY = 'phonegest_practices_vault_2026';
 const SETTINGS_KEY = 'phonegest_practices_settings_2026';
 const ACCENT_KEY = 'phonegest_practices_accent';
+const WEEKLY_PROFILE_KEY = 'phonegest_weekly_profile_v1';
 const ACCENTS = [['blue', 'Azul'], ['turquoise', 'Turquesa'], ['lime', 'Lima'], ['pink', 'Rosa'], ['red', 'Rojo'], ['purple', 'Morado'], ['gray', 'Gris']];
 const VAULT_ITERATIONS = 350000;
 let vaultWrites = Promise.resolve();
@@ -98,6 +99,27 @@ function statusLabel(status) {
 function readJson(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
+function loadWeeklyProfile() {
+  const activation = window.location.hash.match(/^#ficha=([\w-]+)$/);
+  if (activation) {
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    try {
+      const base64 = activation[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      const fields = ['studentName', 'cycle', 'company', 'schoolTutor', 'companyTutor'];
+      if (fields.every((field) => typeof data?.[field] === 'string' && data[field].trim() && data[field].length <= 180)) {
+        const details = Object.fromEntries(fields.map((field) => [field, data[field]]));
+        localStorage.setItem(WEEKLY_PROFILE_KEY, JSON.stringify(details));
+        return { details, activated: true };
+      }
+    } catch {
+      // Keep any previously configured header if the link is invalid.
+    }
+  }
+  return { details: readJson(WEEKLY_PROFILE_KEY) };
+}
+const weeklyProfile = loadWeeklyProfile();
 function readVault() {
   const vault = readJson(VAULT_KEY);
   if (!vault || vault.version !== 1 || !vault.username || !vault.salt || !vault.iv || !vault.encrypted) return null;
@@ -270,8 +292,7 @@ function WeeklyReport({ records, studentName }) {
   const [weekNumber, setWeekNumber] = useState(11);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [modalities, setModalities] = useState({});
-  const [details, setDetails] = useState({ studentName: studentName || '', cycle: '', company: '', schoolTutor: '', companyTutor: '' });
+  const details = weeklyProfile.details || { studentName };
   const days = Array.from({ length: 5 }, (_, index) => {
     const date = new Date(PERIOD_START);
     date.setDate(date.getDate() + (weekNumber - 1) * 7 + index);
@@ -283,7 +304,7 @@ function WeeklyReport({ records, studentName }) {
       af: record?.af || [],
       start: record?.start || '',
       end: record?.end || '',
-      modality: record ? modalities[key] || '' : '',
+      present: Boolean(record) && isWorkingDay(date),
     };
   });
   const missing = days.filter((day) => !day.text.trim() && !HOLIDAYS[day.date]);
@@ -291,7 +312,7 @@ function WeeklyReport({ records, studentName }) {
     setError(''); setBusy(true);
     try {
       if (typeof window.generateWeeklyPdf !== 'function') throw new Error('El generador no está disponible. Recarga el portal e inténtalo de nuevo.');
-      await window.generateWeeklyPdf({ weekNumber, days, studentName: details.studentName, details });
+      await window.generateWeeklyPdf({ weekNumber, days, details });
     } catch (reason) { setError(reason?.message || 'No se ha podido generar el PDF.'); }
     finally { setBusy(false); }
   };
@@ -308,30 +329,15 @@ function WeeklyReport({ records, studentName }) {
         </select>
       </div>
     </div>
-    <div className="weekly-details"><h3>Datos de la ficha <span>Opcionales</span></h3><div className="weekly-details-grid">{[['studentName', 'Nombre completo del alumno'], ['cycle', 'Ciclo formativo'], ['company', 'Centro de trabajo'], ['schoolTutor', 'Tutor docente'], ['companyTutor', 'Tutor laboral']].map(([key, label]) => <label key={key}>{label}<input type="text" value={details[key]} onChange={(event) => {
-      const value = event.target.value;
-      setDetails((current) => ({ ...current, [key]: value }));
-    }} /></label>)}</div></div>
     <div className="weekly-days">
       {days.map((day) => <div className="weekly-day" key={day.date}>
         <span>{formatDate(day.date, { weekday: 'long' })}</span>
         <strong>{HOLIDAYS[day.date] ? 'Festivo' : day.text.trim() ? 'Con anotaciones' : 'Sin anotaciones'}</strong>
         <small>{day.af.length ? day.af.join(', ') : 'Sin AF'}</small>
-        {records[day.date] && <select
-          aria-label={`Modalidad del ${formatDate(day.date)}`}
-          value={day.modality}
-          disabled={busy}
-          onChange={(event) => {
-            const value = event.target.value;
-            setModalities((current) => ({ ...current, [day.date]: value }));
-          }}
-        >
-          <option value="">Sin modalidad</option>
-          <option value="P">Presencial</option>
-          <option value="T">Teletrabajo</option>
-        </select>}
+        {day.present && <small>Presencial</small>}
       </div>)}
     </div>
+    {!weeklyProfile.details && <p className="weekly-warning">La cabecera de la ficha todavía no está configurada en este navegador.</p>}
     {missing.length > 0 && <p className="weekly-warning" role="status">{missing.length === 1 ? 'Hay 1 día laborable sin anotaciones.' : `Hay ${missing.length} días laborables sin anotaciones.`}</p>}
     {error && <p className="weekly-error" role="alert">{error}</p>}
     <div className="weekly-actions"><button className="button primary" type="button" onClick={generate} disabled={busy}><Icon name="download" size={16} /> {busy ? 'Generando PDF…' : 'Generar PDF'}</button></div>
@@ -422,7 +428,7 @@ function ContextMenu({ menu, records, onAction, canNavigate = true }) {
 }
 
 function App() {
-  const initial = useMemo(loadInitial, []); const [records, setRecords] = useState(initial.requiresAuth ? {} : initial.records); const [settings, setSettings] = useState(initial.settings); const [authState, setAuthState] = useState(initial.requiresAuth ? null : { mode: 'local' }); const [route, setRoute] = useState('home'); const [selectedDay, setSelectedDay] = useState(null); const [month, setMonth] = useState(currentCalendarMonth); const [notice, setNotice] = useState(''); const [mobileOpen, setMobileOpen] = useState(false); const [contextMenu, setContextMenu] = useState(null);
+  const initial = useMemo(loadInitial, []); const [records, setRecords] = useState(initial.requiresAuth ? {} : initial.records); const [settings, setSettings] = useState(initial.settings); const [authState, setAuthState] = useState(initial.requiresAuth ? null : { mode: 'local' }); const [route, setRoute] = useState(weeklyProfile.activated ? 'records' : 'home'); const [selectedDay, setSelectedDay] = useState(null); const [month, setMonth] = useState(currentCalendarMonth); const [notice, setNotice] = useState(''); const [mobileOpen, setMobileOpen] = useState(false); const [contextMenu, setContextMenu] = useState(null);
   const [accent, setAccent] = useState(() => { const saved = localStorage.getItem(ACCENT_KEY); return ACCENTS.some(([value]) => value === saved) ? saved : 'turquoise'; });
   useEffect(() => { document.documentElement.dataset.accent = accent; localStorage.setItem(ACCENT_KEY, accent); }, [accent]);
   const pendingSeneca = useRef(new Map());

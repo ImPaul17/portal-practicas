@@ -136,7 +136,7 @@
     doc.setFont('helvetica', 'bold').setFontSize(8);
     textLines(doc, label, margin + columns[0] / 2, center, { align: 'center' });
     doc.setFont('Ficha', 'normal').setFontSize(9.3);
-    textLines(doc, [day.modality || ''], margin + columns[0] + columns[1] / 2, y + height / 2 - 5, { align: 'center' });
+    textLines(doc, [day.present ? 'P' : ''], margin + columns[0] + columns[1] / 2, y + height / 2 - 5, { align: 'center' });
     textLines(doc, lines, margin + columns[0] + columns[1] + 7, y + 8);
     const hours = [day.start, day.end].filter(Boolean).join(' - ');
     const hoursX = margin + columns[0] + columns[1] + columns[2] + columns[3] / 2;
@@ -177,7 +177,7 @@
     }
   }
 
-  window.generateWeeklyPdf = async ({ weekNumber, days, studentName, details = {} }) => {
+  window.generateWeeklyPdf = async ({ weekNumber, days, details = {} }) => {
     const Pdf = window.jspdf?.jsPDF;
     if (!Pdf) throw new Error('No se ha podido cargar el generador PDF. Recarga el portal e inténtalo de nuevo.');
     const [font, logo] = await loadAssets();
@@ -187,7 +187,6 @@
     doc.addFont('DejaVuSans.ttf', 'Ficha', 'normal');
     doc.setFont('Ficha', 'normal').setFontSize(9.3);
     doc.setLineWidth(0.65);
-    details = { studentName, ...details };
     checkCharacters(doc, [...days.map((day) => day.text), ...Object.values(details).filter((value) => typeof value === 'string')]);
 
     let y = tableHeader(doc, reportHeader(doc, logo, weekNumber, days, details));

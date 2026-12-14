@@ -24,6 +24,7 @@
   var VAULT_KEY = "phonegest_practices_vault_2026";
   var SETTINGS_KEY = "phonegest_practices_settings_2026";
   var ACCENT_KEY = "phonegest_practices_accent";
+  var WEEKLY_PROFILE_KEY = "phonegest_weekly_profile_v1";
   var ACCENTS = [["blue", "Azul"], ["turquoise", "Turquesa"], ["lime", "Lima"], ["pink", "Rosa"], ["red", "Rojo"], ["purple", "Morado"], ["gray", "Gris"]];
   var VAULT_ITERATIONS = 35e4;
   var vaultWrites = Promise.resolve();
@@ -100,6 +101,26 @@ ${gitlab}`;
       return null;
     }
   }
+  function loadWeeklyProfile() {
+    const activation = window.location.hash.match(/^#ficha=([\w-]+)$/);
+    if (activation) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      try {
+        const base64 = activation[1].replace(/-/g, "+").replace(/_/g, "/");
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        const data = JSON.parse(new TextDecoder().decode(bytes));
+        const fields = ["studentName", "cycle", "company", "schoolTutor", "companyTutor"];
+        if (fields.every((field) => typeof data?.[field] === "string" && data[field].trim() && data[field].length <= 180)) {
+          const details = Object.fromEntries(fields.map((field) => [field, data[field]]));
+          localStorage.setItem(WEEKLY_PROFILE_KEY, JSON.stringify(details));
+          return { details, activated: true };
+        }
+      } catch {
+      }
+    }
+    return { details: readJson(WEEKLY_PROFILE_KEY) };
+  }
+  var weeklyProfile = loadWeeklyProfile();
   function readVault() {
     const vault = readJson(VAULT_KEY);
     if (!vault || vault.version !== 1 || !vault.username || !vault.salt || !vault.iv || !vault.encrypted) return null;
@@ -310,8 +331,7 @@ ${gitlab}`;
     const [weekNumber, setWeekNumber] = useState(11);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [modalities, setModalities] = useState({});
-    const [details, setDetails] = useState({ studentName: studentName || "", cycle: "", company: "", schoolTutor: "", companyTutor: "" });
+    const details = weeklyProfile.details || { studentName };
     const days = Array.from({ length: 5 }, (_, index) => {
       const date = new Date(PERIOD_START);
       date.setDate(date.getDate() + (weekNumber - 1) * 7 + index);
@@ -323,7 +343,7 @@ ${gitlab}`;
         af: record?.af || [],
         start: record?.start || "",
         end: record?.end || "",
-        modality: record ? modalities[key] || "" : ""
+        present: Boolean(record) && isWorkingDay(date)
       };
     });
     const missing = days.filter((day) => !day.text.trim() && !HOLIDAYS[day.date]);
@@ -332,7 +352,7 @@ ${gitlab}`;
       setBusy(true);
       try {
         if (typeof window.generateWeeklyPdf !== "function") throw new Error("El generador no est\xE1 disponible. Recarga el portal e int\xE9ntalo de nuevo.");
-        await window.generateWeeklyPdf({ weekNumber, days, studentName: details.studentName, details });
+        await window.generateWeeklyPdf({ weekNumber, days, details });
       } catch (reason) {
         setError(reason?.message || "No se ha podido generar el PDF.");
       } finally {
@@ -342,24 +362,7 @@ ${gitlab}`;
     return /* @__PURE__ */ React.createElement("section", { className: "weekly-report", "aria-labelledby": "weekly-title" }, /* @__PURE__ */ React.createElement("div", { className: "weekly-heading" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { id: "weekly-title" }, "Ficha semanal"), /* @__PURE__ */ React.createElement("p", null, "Descarga las anotaciones, el horario y los AF de cada jornada.")), /* @__PURE__ */ React.createElement("div", { className: "weekly-select-label" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "weekly-select" }, "Semana"), /* @__PURE__ */ React.createElement("select", { id: "weekly-select", value: weekNumber, disabled: busy, onChange: (event) => {
       setWeekNumber(Number(event.target.value));
       setError("");
-    } }, Array.from({ length: 11 }, (_, i) => /* @__PURE__ */ React.createElement("option", { key: i + 1, value: i + 1 }, "Semana ", i + 1))))), /* @__PURE__ */ React.createElement("div", { className: "weekly-details" }, /* @__PURE__ */ React.createElement("h3", null, "Datos de la ficha ", /* @__PURE__ */ React.createElement("span", null, "Opcionales")), /* @__PURE__ */ React.createElement("div", { className: "weekly-details-grid" }, [["studentName", "Nombre completo del alumno"], ["cycle", "Ciclo formativo"], ["company", "Centro de trabajo"], ["schoolTutor", "Tutor docente"], ["companyTutor", "Tutor laboral"]].map(([key, label]) => /* @__PURE__ */ React.createElement("label", { key }, label, /* @__PURE__ */ React.createElement("input", { type: "text", value: details[key], onChange: (event) => {
-      const value = event.target.value;
-      setDetails((current) => ({ ...current, [key]: value }));
-    } }))))), /* @__PURE__ */ React.createElement("div", { className: "weekly-days" }, days.map((day) => /* @__PURE__ */ React.createElement("div", { className: "weekly-day", key: day.date }, /* @__PURE__ */ React.createElement("span", null, formatDate(day.date, { weekday: "long" })), /* @__PURE__ */ React.createElement("strong", null, HOLIDAYS[day.date] ? "Festivo" : day.text.trim() ? "Con anotaciones" : "Sin anotaciones"), /* @__PURE__ */ React.createElement("small", null, day.af.length ? day.af.join(", ") : "Sin AF"), records[day.date] && /* @__PURE__ */ React.createElement(
-      "select",
-      {
-        "aria-label": `Modalidad del ${formatDate(day.date)}`,
-        value: day.modality,
-        disabled: busy,
-        onChange: (event) => {
-          const value = event.target.value;
-          setModalities((current) => ({ ...current, [day.date]: value }));
-        }
-      },
-      /* @__PURE__ */ React.createElement("option", { value: "" }, "Sin modalidad"),
-      /* @__PURE__ */ React.createElement("option", { value: "P" }, "Presencial"),
-      /* @__PURE__ */ React.createElement("option", { value: "T" }, "Teletrabajo")
-    )))), missing.length > 0 && /* @__PURE__ */ React.createElement("p", { className: "weekly-warning", role: "status" }, missing.length === 1 ? "Hay 1 d\xEDa laborable sin anotaciones." : `Hay ${missing.length} d\xEDas laborables sin anotaciones.`), error && /* @__PURE__ */ React.createElement("p", { className: "weekly-error", role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "weekly-actions" }, /* @__PURE__ */ React.createElement("button", { className: "button primary", type: "button", onClick: generate, disabled: busy }, /* @__PURE__ */ React.createElement(Icon, { name: "download", size: 16 }), " ", busy ? "Generando PDF\u2026" : "Generar PDF")));
+    } }, Array.from({ length: 11 }, (_, i) => /* @__PURE__ */ React.createElement("option", { key: i + 1, value: i + 1 }, "Semana ", i + 1))))), /* @__PURE__ */ React.createElement("div", { className: "weekly-days" }, days.map((day) => /* @__PURE__ */ React.createElement("div", { className: "weekly-day", key: day.date }, /* @__PURE__ */ React.createElement("span", null, formatDate(day.date, { weekday: "long" })), /* @__PURE__ */ React.createElement("strong", null, HOLIDAYS[day.date] ? "Festivo" : day.text.trim() ? "Con anotaciones" : "Sin anotaciones"), /* @__PURE__ */ React.createElement("small", null, day.af.length ? day.af.join(", ") : "Sin AF"), day.present && /* @__PURE__ */ React.createElement("small", null, "Presencial")))), !weeklyProfile.details && /* @__PURE__ */ React.createElement("p", { className: "weekly-warning" }, "La cabecera de la ficha todav\xEDa no est\xE1 configurada en este navegador."), missing.length > 0 && /* @__PURE__ */ React.createElement("p", { className: "weekly-warning", role: "status" }, missing.length === 1 ? "Hay 1 d\xEDa laborable sin anotaciones." : `Hay ${missing.length} d\xEDas laborables sin anotaciones.`), error && /* @__PURE__ */ React.createElement("p", { className: "weekly-error", role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "weekly-actions" }, /* @__PURE__ */ React.createElement("button", { className: "button primary", type: "button", onClick: generate, disabled: busy }, /* @__PURE__ */ React.createElement(Icon, { name: "download", size: 16 }), " ", busy ? "Generando PDF\u2026" : "Generar PDF")));
   }
   function RecordsPage({ records, onOpenDay, settings }) {
     const [filter, setFilter] = useState("all");
@@ -500,7 +503,7 @@ ${lines(universalText(form)).map((line) => `- ${line}`).join("\n")}`, "Git copia
     const [records, setRecords] = useState(initial.requiresAuth ? {} : initial.records);
     const [settings, setSettings] = useState(initial.settings);
     const [authState, setAuthState] = useState(initial.requiresAuth ? null : { mode: "local" });
-    const [route, setRoute] = useState("home");
+    const [route, setRoute] = useState(weeklyProfile.activated ? "records" : "home");
     const [selectedDay, setSelectedDay] = useState(null);
     const [month, setMonth] = useState(currentCalendarMonth);
     const [notice, setNotice] = useState("");
